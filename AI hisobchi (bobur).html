@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Hisobchi AI — Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #273549;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --border: rgba(148, 163, 184, 0.16);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px 16px 88px;
+      line-height: 1.45;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .header h1 { font-size: 18px; font-weight: 700; }
+    .badge {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    .balance-card {
+      background: linear-gradient(135deg, #1d4ed8, #0284c7);
+      border-radius: 18px;
+      padding: 18px;
+      margin-bottom: 14px;
+      box-shadow: 0 10px 25px rgba(2, 132, 199, 0.25);
+    }
+
+    .balance-label { font-size: 13px; opacity: 0.9; }
+    .balance-amount { font-size: 26px; font-weight: 800; margin: 6px 0 14px; letter-spacing: -0.5px; }
+
+    .stats-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .stat-box {
+      background: rgba(15, 23, 42, 0.28);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+
+    .stat-title { font-size: 12px; opacity: 0.85; }
+    .stat-val { font-size: 15px; font-weight: 700; margin-top: 2px; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .full { grid-column: 1 / -1; }
+
+    input, select, button {
+      width: 100%;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      padding: 10px 12px;
+      font-size: 14px;
+      outline: none;
+    }
+
+    input:focus, select:focus { border-color: var(--accent); }
+
+    button.primary {
+      background: var(--accent);
+      color: #062033;
+      font-weight: 700;
+      border: none;
+      cursor: pointer;
+    }
+
+    button.secondary {
+      background: var(--card-2);
+      color: var(--text);
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .tx-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tx-item:last-child { border-bottom: none; }
+    .tx-cat { font-weight: 600; font-size: 14px; }
+    .tx-note { font-size: 12px; color: var(--muted); }
+    .tx-right { text-align: right; }
+    .tx-sum { font-weight: 700; font-size: 14px; }
+    .income { color: var(--green); }
+    .expense { color: var(--red); }
+
+    .del-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 13px;
+      width: auto;
+      padding: 2px 6px;
+      cursor: pointer;
+    }
+
+    .goal-item { margin-bottom: 12px; }
+    .progress-bar {
+      height: 8px;
+      background: var(--card-2);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 999px;
+    }
+
+    .tab-page { display: none; }
+    .tab-page.active { display: block; }
+
+    .bottom-nav {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background: rgba(15, 23, 42, 0.95);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 8px 6px 12px;
+      z-index: 20;
+    }
+
+    .nav-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 4px;
+      cursor: pointer;
+    }
+
+    .nav-btn.active { color: var(--accent); }
+    .empty { color: var(--muted); font-size: 13px; text-align: center; padding: 14px 0; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>💼 Hisobchi AI</h1>
+    <span class="badge" id="userBadge">Mehmon</span>
+  </div>
+
+  <!-- 1-SAHIFA: ASOSIY -->
+  <div class="tab-page active" id="tab-home">
+    <div class="balance-card">
+      <div class="balance-label">Joriy balans</div>
+      <div class="balance-amount" id="totalBalance">0 so'm</div>
+      <div class="stats-row">
+        <div class="stat-box">
+          <div class="stat-title">📈 Kirim</div>
+          <div class="stat-val" id="totalIncome">0 so'm</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-title">📉 Chiqim</div>
+          <div class="stat-val" id="totalExpense">0 so'm</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">➕ Tezkor qo‘shish</div>
+      <form id="txForm" class="form-grid">
+        <select id="txType">
+          <option value="expense">Chiqim (-)</option>
+          <option value="income">Kirim (+)</option>
+        </select>
+        <input type="number" id="txAmount" placeholder="Summa (mas: 25000)" required min="1" />
+        <select id="txCategory">
+          <option value="Oziq-ovqat">🍔 Oziq-ovqat</option>
+          <option value="Transport">🚕 Transport</option>
+          <option value="Kommunal / Uy">🏠 Kommunal / Uy</option>
+          <option value="Ta'lim">📚 Ta'lim</option>
+          <option value="Kiyim / Shaxsiy">👕 Kiyim / Shaxsiy</option>
+          <option value="Maosh / Daromad">💰 Maosh / Daromad</option>
+          <option value="Boshqa">📌 Boshqa</option>
+        </select>
+        <input type="text" id="txNote" placeholder="Izoh (mas: Tushlik)" />
+        <button type="submit" class="primary full">Saqlash</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>🧾 So‘nggi amallar</span>
+        <button type="button" class="del-btn" onclick="exportCSV()">📥 CSV</button>
+      </div>
+      <div id="txList"></div>
+    </div>
+  </div>
+
+  <!-- 2-SAHIFA: STATISTIKA -->
+  <div class="tab-page" id="tab-stats">
+    <div class="card">
+      <div class="card-title">📊 Chiqimlar tahlili</div>
+      <canvas id="expenseChart"></canvas>
+      <div id="noChartMsg" class="empty" style="display:none;">Hali chiqim ma'lumotlari yo‘q.</div>
+    </div>
+  </div>
+
+  <!-- 3-SAHIFA: QARZ & MAQSAD -->
+  <div class="tab-page" id="tab-goals">
+    <div class="card">
+      <div class="card-title">🎯 Jamg‘arma maqsadi (Kopilka)</div>
+      <div class="goal-item">
+        <div style="display:flex;justify-content:space-between;font-size:13px;">
+          <span id="goalName">Yangi maqsad</span>
+          <span id="goalPercent">0%</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" id="goalFill" style="width:0%"></div>
+        </div>
+        <div style="font-size:12px;color:var(--muted);margin-top:4px;" id="goalNumbers">0 / 0 so'm</div>
+      </div>
+      <div class="form-grid">
+        <input type="text" id="goalTitleInput" placeholder="Maqsad nomi" />
+        <input type="number" id="goalTargetInput" placeholder="Maqsad summasi" />
+        <input type="number" id="goalAddInput" placeholder="Qo‘shiladigan summa" class="full" />
+        <button type="button" class="secondary full" onclick="saveGoal()">Maqsadni yangilash</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">📒 Qarzlar daftarchasi</div>
+      <div class="form-grid" style="margin-bottom:10px;">
+        <input type="text" id="debtPerson" placeholder="Ism (mas: Ali)" />
+        <select id="debtType">
+          <option value="lent">Menga qaytadi (+)</option>
+          <option value="borrowed">Men qaytaraman (-)</option>
+        </select>
+        <input type="number" id="debtAmount" placeholder="Summa" />
+        <button type="button" class="primary" onclick="addDebt()">Qo‘shish</button>
+      </div>
+      <div id="debtList"></div>
+    </div>
+  </div>
+
+  <nav class="bottom-nav">
+    <button class="nav-btn active" onclick="switchTab('home', this)">🏠 Asosiy</button>
+    <button class="nav-btn" onclick="switchTab('stats', this)">📊 Tahlil</button>
+    <button class="nav-btn" onclick="switchTab('goals', this)">🎯 Qarz/Maqsad</button>
+  </nav>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    let userKey = "guest";
+
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      const u = tg.initDataUnsafe?.user;
+      if (u) {
+        userKey = `tg_${u.id}`;
+        document.getElementById("userBadge").textContent = u.first_name || "Foydalanuvchi";
+      }
+    }
+
+    const STORAGE_KEY = `hisobchi_ai_data_${userKey}`;
+    let chartInstance = null;
+
+    let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
+      transactions: [
+        { id: 1, type: "income", amount: 3500000, category: "Maosh / Daromad", note: "Boshlang‘ich balans", date: new Date().toLocaleDateString("uz-UZ") },
+        { id: 2, type: "expense", amount: 25000, category: "Oziq-ovqat", note: "Tushlik", date: new Date().toLocaleDateString("uz-UZ") }
+      ],
+      goal: { title: "Yangi telefon", target: 4000000, saved: 850000 },
+      debts: []
+    };
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      renderAll();
+    }
+
+    function fmt(num) {
+      return Number(num || 0).toLocaleString("ru-RU").replace(/,/g, " ") + " so'm";
+    }
+
+    function switchTab(tab, btn) {
+      document.querySelectorAll(".tab-page").forEach(el => el.classList.remove("active"));
+      document.querySelectorAll(".nav-btn").forEach(el => el.classList.remove("active"));
+      document.getElementById(`tab-${tab}`).classList.add("active");
+      btn.classList.add("active");
+      if (tab === "stats") renderChart();
+    }
+
+    document.getElementById("txForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const type = document.getElementById("txType").value;
+      const amount = Number(document.getElementById("txAmount").value);
+      const category = document.getElementById("txCategory").value;
+      const note = document.getElementById("txNote").value.trim() || category;
+
+      if (!amount || amount <= 0) return;
+
+      state.transactions.unshift({
+        id: Date.now(),
+        type,
+        amount,
+        category,
+        note,
+        date: new Date().toLocaleDateString("uz-UZ")
+      });
+
+      document.getElementById("txAmount").value = "";
+      document.getElementById("txNote").value = "";
+      saveState();
+      tg?.HapticFeedback?.notificationOccurred("success");
+    });
+
+    function deleteTx(id) {
+      state.transactions = state.transactions.filter(t => t.id !== id);
+      saveState();
+    }
+
+    function renderAll() {
+      const income = state.transactions.filter(t => t.type === "income").reduce((s, t) => s + t.amount, 0);
+      const expense = state.transactions.filter(t => t.type === "expense").reduce((s, t) => s + t.amount, 0);
+      const balance = income - expense;
+
+      document.getElementById("totalBalance").textContent = fmt(balance);
+      document.getElementById("totalIncome").textContent = fmt(income);
+      document.getElementById("totalExpense").textContent = fmt(expense);
+
+      const listEl = document.getElementById("txList");
+      if (!state.transactions.length) {
+        listEl.innerHTML = `<div class="empty">Hali amallar yo‘q</div>`;
+      } else {
+        listEl.innerHTML = state.transactions.slice(0, 25).map(t => `
+          <div class="tx-item">
+            <div>
+              <div class="tx-cat">${t.category}</div>
+              <div class="tx-note">${t.note} • ${t.date}</div>
+            </div>
+            <div class="tx-right">
+              <div class="tx-sum ${t.type}">${t.type === "income" ? "+" : "-"}${fmt(t.amount)}</div>
+              <button class="del-btn" onclick="deleteTx(${t.id})">🗑 O‘chirish</button>
+            </div>
+          </div>
+        `).join("");
+      }
+
+      // Maqsad
+      const g = state.goal;
+      const pct = g.target > 0 ? Math.min(100, Math.round((g.saved / g.target) * 100)) : 0;
+      document.getElementById("goalName").textContent = g.title;
+      document.getElementById("goalPercent").textContent = pct + "%";
+      document.getElementById("goalFill").style.width = pct + "%";
+      document.getElementById("goalNumbers").textContent = `${fmt(g.saved)} / ${fmt(g.target)}`;
+
+      // Qarzlar
+      const debtEl = document.getElementById("debtList");
+      if (!state.debts.length) {
+        debtEl.innerHTML = `<div class="empty">Qarz yozuvlari yo‘q</div>`;
+      } else {
+        debtEl.innerHTML = state.debts.map(d => `
+          <div class="tx-item">
+            <div>
+              <div class="tx-cat">${d.person}</div>
+              <div class="tx-note">${d.type === "lent" ? "Sizga qaytadi" : "Siz qaytarasiz"}</div>
+            </div>
+            <div class="tx-right">
+              <div class="tx-sum ${d.type === "lent" ? "income" : "expense"}">${fmt(d.amount)}</div>
+              <button class="del-btn" onclick="removeDebt(${d.id})">✅ Yopildi</button>
+            </div>
+          </div>
+        `).join("");
+      }
+    }
+
+    function saveGoal() {
+      const title = document.getElementById("goalTitleInput").value.trim();
+      const target = Number(document.getElementById("goalTargetInput").value);
+      const add = Number(document.getElementById("goalAddInput").value);
+
+      if (title) state.goal.title = title;
+      if (target > 0) state.goal.target = target;
+      if (add > 0) state.goal.saved += add;
+
+      document.getElementById("goalTitleInput").value = "";
+      document.getElementById("goalTargetInput").value = "";
+      document.getElementById("goalAddInput").value = "";
+      saveState();
+    }
+
+    function addDebt() {
+      const person = document.getElementById("debtPerson").value.trim();
+      const type = document.getElementById("debtType").value;
+      const amount = Number(document.getElementById("debtAmount").value);
+      if (!person || !amount || amount <= 0) return;
+
+      state.debts.unshift({ id: Date.now(), person, type, amount });
+      document.getElementById("debtPerson").value = "";
+      document.getElementById("debtAmount").value = "";
+      saveState();
+    }
+
+    function removeDebt(id) {
+      state.debts = state.debts.filter(d => d.id !== id);
+      saveState();
+    }
+
+    function exportCSV() {
+      const rows = ["Turi,Kategoriya,Summa,Izoh,Sana"];
+      state.transactions.forEach(t => {
+        rows.push(`${t.type},"${t.category}",${t.amount},"${t.note}","${t.date}"`);
+      });
+      const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "hisobchi-ai.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function renderChart() {
+      const expenses = state.transactions.filter(t => t.type === "expense");
+      const canvas = document.getElementById("expenseChart");
+      const msg = document.getElementById("noChartMsg");
+
+      if (!expenses.length) {
+        canvas.style.display = "none";
+        msg.style.display = "block";
+        return;
+      }
+
+      canvas.style.display = "block";
+      msg.style.display = "none";
+
+      const grouped = {};
+      expenses.forEach(t => {
+        grouped[t.category] = (grouped[t.category] || 0) + t.amount;
+      });
+
+      if (chartInstance) chartInstance.destroy();
+      chartInstance = new Chart(canvas, {
+        type: "doughnut",
+        data: {
+          labels: Object.keys(grouped),
+          datasets: [{
+            data: Object.values(grouped),
+            backgroundColor: ["#38bdf8", "#f97316", "#a855f7", "#22c55e", "#eab308", "#ec4899", "#64748b"]
+          }]
+        },
+        options: {
+          plugins: {
+            legend: { labels: { color: "#f8fafc" } }
+          }
+        }
+      });
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>
