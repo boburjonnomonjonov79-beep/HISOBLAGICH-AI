@@ -301,14 +301,17 @@
   </nav>
 
   <script>
+    const FIREBASE_DB_URL = "https://hisobchi-ai-11715-default-rtdb.firebaseio.com";
     const tg = window.Telegram?.WebApp;
     let userKey = "guest";
+    let uid = new URLSearchParams(location.search).get("uid") || "";
 
     if (tg) {
       tg.ready();
       tg.expand();
       const u = tg.initDataUnsafe?.user;
       if (u) {
+        uid = String(u.id);
         userKey = `tg_${u.id}`;
         document.getElementById("userBadge").textContent = u.first_name || "Foydalanuvchi";
       }
@@ -318,16 +321,45 @@
     let chartInstance = null;
 
     let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
-      transactions: [
-        { id: 1, type: "income", amount: 3500000, category: "Maosh / Daromad", note: "Boshlang‘ich balans", date: new Date().toLocaleDateString("uz-UZ") },
-        { id: 2, type: "expense", amount: 25000, category: "Oziq-ovqat", note: "Tushlik", date: new Date().toLocaleDateString("uz-UZ") }
-      ],
-      goal: { title: "Yangi telefon", target: 4000000, saved: 850000 },
+      transactions: [],
+      goal: { title: "Yangi maqsad", target: 4000000, saved: 0 },
       debts: []
     };
 
-    function saveState() {
+    function saveLocalOnly() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      renderAll();
+    }
+
+    async function syncFirebaseToState() {
+      if (!uid) {
+        renderAll();
+        return;
+      }
+      try {
+        const res = await fetch(`${FIREBASE_DB_URL}/users/${encodeURIComponent(uid)}/transactions.json`);
+        const data = await res.json();
+        const fbItems = data
+          ? Object.values(data)
+              .filter(Boolean)
+              .map(item => ({
+                id: `fb_${item.id}`,
+                fbId: item.id,
+                type: item.tx_type === "income" ? "income" : "expense",
+                amount: Number(item.amount || 0),
+                category: item.category || "Boshqa",
+                note: item.note || "",
+                date: new Date().toLocaleDateString("uz-UZ")
+              }))
+              .reverse()
+          : [];
+
+        const localOnly = state.transactions.filter(t => !String(t.id).startsWith("fb_"));
+        state.transactions = [...fbItems, ...localOnly];
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        console.error("Firebase o'qish xatosi:", err);
+      }
       renderAll();
     }
 
@@ -343,7 +375,7 @@
       if (tab === "stats") renderChart();
     }
 
-    document.getElementById("txForm").addEventListener("submit", (e) => {
+    document.getElementById("txForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const type = document.getElementById("txType").value;
       const amount = Number(document.getElementById("txAmount").value);
@@ -352,24 +384,57 @@
 
       if (!amount || amount <= 0) return;
 
-      state.transactions.unshift({
-        id: Date.now(),
+      const numericId = Date.now();
+      const txObj = {
+        id: uid ? `fb_${numericId}` : numericId,
+        fbId: numericId,
         type,
         amount,
         category,
         note,
         date: new Date().toLocaleDateString("uz-UZ")
-      });
+      };
 
+      state.transactions.unshift(txObj);
       document.getElementById("txAmount").value = "";
       document.getElementById("txNote").value = "";
-      saveState();
+      saveLocalOnly();
+
+      if (uid) {
+        try {
+          await fetch(`${FIREBASE_DB_URL}/users/${encodeURIComponent(uid)}/transactions/${numericId}.json`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              id: numericId,
+              tx_type: type,
+              amount,
+              category,
+              note
+            })
+          });
+        } catch (err) {
+          console.error("Firebase yozish xatosi:", err);
+        }
+      }
+
       tg?.HapticFeedback?.notificationOccurred("success");
     });
 
-    function deleteTx(id) {
-      state.transactions = state.transactions.filter(t => t.id !== id);
-      saveState();
+    async function deleteTx(id) {
+      const target = state.transactions.find(t => String(t.id) === String(id));
+      state.transactions = state.transactions.filter(t => String(t.id) !== String(id));
+      saveLocalOnly();
+
+      if (uid && target && target.fbId) {
+        try {
+          await fetch(`${FIREBASE_DB_URL}/users/${encodeURIComponent(uid)}/transactions/${target.fbId}.json`, {
+            method: "DELETE"
+          });
+        } catch (err) {
+          console.error("Firebase o'chirish xatosi:", err);
+        }
+      }
     }
 
     function renderAll() {
@@ -393,13 +458,12 @@
             </div>
             <div class="tx-right">
               <div class="tx-sum ${t.type}">${t.type === "income" ? "+" : "-"}${fmt(t.amount)}</div>
-              <button class="del-btn" onclick="deleteTx(${t.id})">🗑 O‘chirish</button>
+              <button class="del-btn" onclick="deleteTx('${t.id}')">🗑 O‘chirish</button>
             </div>
           </div>
         `).join("");
       }
 
-      // Maqsad
       const g = state.goal;
       const pct = g.target > 0 ? Math.min(100, Math.round((g.saved / g.target) * 100)) : 0;
       document.getElementById("goalName").textContent = g.title;
@@ -407,7 +471,6 @@
       document.getElementById("goalFill").style.width = pct + "%";
       document.getElementById("goalNumbers").textContent = `${fmt(g.saved)} / ${fmt(g.target)}`;
 
-      // Qarzlar
       const debtEl = document.getElementById("debtList");
       if (!state.debts.length) {
         debtEl.innerHTML = `<div class="empty">Qarz yozuvlari yo‘q</div>`;
@@ -439,7 +502,7 @@
       document.getElementById("goalTitleInput").value = "";
       document.getElementById("goalTargetInput").value = "";
       document.getElementById("goalAddInput").value = "";
-      saveState();
+      saveLocalOnly();
     }
 
     function addDebt() {
@@ -451,12 +514,12 @@
       state.debts.unshift({ id: Date.now(), person, type, amount });
       document.getElementById("debtPerson").value = "";
       document.getElementById("debtAmount").value = "";
-      saveState();
+      saveLocalOnly();
     }
 
     function removeDebt(id) {
       state.debts = state.debts.filter(d => d.id !== id);
-      saveState();
+      saveLocalOnly();
     }
 
     function exportCSV() {
@@ -511,6 +574,7 @@
     }
 
     renderAll();
+    syncFirebaseToState();
   </script>
 </body>
 </html>
